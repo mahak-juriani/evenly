@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evenly – Group</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%231cc29f%22/%3E%3Ctext x=%2216%22 y=%2223%22 font-size=%2219%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22sans-serif%22%3E%3D%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <nav class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/groups.html"><span class="brand-mark">=</span> Evenly</a>
+      <div class="user-chip" id="user-chip"></div>
+    </div>
+  </nav>
+
+  <main class="page">
+    <a class="small" href="/groups.html">← All groups</a>
+    <div id="page-error"></div>
+    <div id="page-content">
+
+    <!-- Group header: name, members, your position, main actions -->
+    <section class="card hero">
+      <div class="hero-band"></div>
+      <div class="hero-body">
+        <div class="hero-badge" id="hero-badge"></div>
+        <div class="hero-info">
+          <h1 id="title">Loading…</h1>
+          <div class="hero-meta" id="hero-meta"></div>
+        </div>
+        <div class="hero-actions">
+          <button class="btn btn-secondary" id="settings-btn" aria-label="Group settings">⚙ Settings</button>
+          <button class="btn btn-brand" id="settle-btn"><span class="icon">⇄</span> Settle up</button>
+          <button class="btn btn-primary" id="add-expense-btn"><span class="icon">＋</span> Add expense</button>
+        </div>
+      </div>
+      <div class="status even" id="status"></div>
+    </section>
+
+    <div class="layout">
+      <!-- Activity feed: expenses and payments, newest first -->
+      <section class="card">
+        <div class="card-header">
+          <h2>Activity</h2>
+          <span class="muted small" id="activity-count"></span>
+        </div>
+        <div id="feed"></div>
+      </section>
+
+      <aside class="stack">
+        <section class="card">
+          <div class="card-header">
+            <h2>Group balances</h2>
+            <button class="btn btn-ghost btn-sm" id="add-member-btn">＋ Add member</button>
+          </div>
+          <ul class="list" id="balances"></ul>
+        </section>
+
+        <section class="card">
+          <div class="card-header"><h2>Suggested payments</h2></div>
+          <div id="suggestions"></div>
+          <p class="hint" style="padding: 0 20px 16px">Debts are simplified to the fewest payments: if Riya owes you and you owe John, Riya pays John directly.</p>
+        </section>
+      </aside>
+    </div>
+    </div>
+  </main>
+
+  <!-- Add / edit expense -->
+  <dialog class="modal" id="expense-modal">
+    <form id="expense-form">
+      <div class="modal-header">
+        <h2 id="expense-modal-title">Add an expense</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="description">What was it for?</label>
+          <input id="description" name="description" maxlength="100" placeholder="e.g. Hotel, Dinner, Taxi" required>
+        </div>
+        <div class="field">
+          <span class="field-label">How much?</span>
+          <div class="field-row">
+            <input id="amount" name="amount" inputmode="decimal" placeholder="0.00"
+                   pattern="\d+(\.\d{1,2})?" title="A positive number with up to 2 decimals" required aria-label="Amount">
+            <select id="currency" name="currency" aria-label="Currency"></select>
+          </div>
+        </div>
+        <div class="field-row date-row">
+          <div class="field">
+            <label for="paid-by">Who paid?</label>
+            <select id="paid-by" name="paidBy"></select>
+          </div>
+          <div class="field">
+            <label for="date">When?</label>
+            <input id="date" name="date" type="date" required>
+          </div>
+        </div>
+        <div class="field">
+          <div style="display: flex; justify-content: space-between; align-items: center">
+            <span class="field-label">Split equally between</span>
+            <button class="btn btn-ghost btn-sm" type="button" id="toggle-all">Select all</button>
+          </div>
+          <div class="chips" id="participants"></div>
+        </div>
+        <div class="preview" id="split-preview"></div>
+        <p class="error" id="expense-error"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close>Cancel</button>
+        <button class="btn btn-primary" type="submit" id="expense-submit">Save expense</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Settle up: record a payment you made or received -->
+  <dialog class="modal" id="settle-modal">
+    <form id="settle-form">
+      <div class="modal-header">
+        <h2>Settle up</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="quick-wrap">
+          <div class="field-label" style="margin-bottom: 8px">Your suggested payments</div>
+          <div class="quick" id="quick"></div>
+        </div>
+
+        <div class="segmented" role="radiogroup" aria-label="Direction">
+          <button type="button" data-dir="paid" role="radio">I paid someone</button>
+          <button type="button" data-dir="received" role="radio">Someone paid me</button>
+        </div>
+        <div class="transfer-visual" id="transfer-visual"></div>
+        <div class="field">
+          <label for="pay-other" id="pay-other-label">Who did you pay?</label>
+          <select id="pay-other"></select>
+        </div>
+        <div class="field">
+          <label for="pay-amount">Amount</label>
+          <div class="money-input">
+            <span class="prefix" id="pay-currency"></span>
+            <input id="pay-amount" name="amount" inputmode="decimal" placeholder="0.00"
+                   pattern="\d+(\.\d{1,2})?" title="A positive number with up to 2 decimals" required>
+          </div>
+          <span class="hint" id="pay-hint"></span>
+        </div>
+        <div class="note"><span>ℹ️</span><span>Record money that was paid back outside the app (cash, UPI, bank transfer). Only the two people involved can record or delete it.</span></div>
+        <p class="error" id="settle-error"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close>Cancel</button>
+        <button class="btn btn-brand" type="submit">Record payment</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Group settings: rename, members, leave, delete -->
+  <dialog class="modal" id="settings-modal">
+    <div class="modal-header">
+      <h2>Group settings</h2>
+      <button class="icon-btn" type="button" data-close aria-label="Close">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="settings-section">
+        <h3>Name</h3>
+        <form class="inline-form" id="rename-form">
+          <input id="rename-input" name="name" maxlength="60" required aria-label="Group name">
+          <button class="btn btn-brand" type="submit">Rename</button>
+        </form>
+        <p class="hint" id="owner-hint"></p>
+      </div>
+      <div class="settings-section">
+        <h3>Members</h3>
+        <div id="settings-members"></div>
+        <p class="hint">People can only leave or be removed once they're settled up. Their past expenses stay in the history.</p>
+      </div>
+      <div class="settings-section">
+        <h3>Leave or delete</h3>
+        <div class="danger-zone">
+          <button class="btn btn-danger-ghost" type="button" id="leave-btn">Leave group</button>
+          <button class="btn btn-danger" type="button" id="delete-group-btn">Delete group</button>
+        </div>
+      </div>
+      <p class="error" id="settings-error"></p>
+    </div>
+  </dialog>
+
+  <!-- Add member -->
+  <dialog class="modal" id="member-modal">
+    <form id="member-form">
+      <div class="modal-header">
+        <h2>Add a member</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="member-email">Email</label>
+          <input id="member-email" name="email" type="email" placeholder="friend@example.com" required>
+          <span class="hint">They need to have registered an account first.</span>
+        </div>
+        <p class="error" id="member-error"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close>Cancel</button>
+        <button class="btn btn-brand" type="submit">Add member</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module">
+    import { api, el, getUser, requireLogin, renderTopbar, handleForm, fillCurrencySelect,
+             openModal, closeModal, wireModals, toast, formatMoney, toCents, fromCents,
+             avatar, groupBadge, expenseIcon, formatDateChip, assignColors,
+             toLocalDay, todayISO, confirmDialog, setFlash } from "/app.js";
+
+    requireLogin();
+    renderTopbar();
+    wireModals();
+
+    const me = getUser();
+    const groupId = new URLSearchParams(location.search).get("id");
+    const base = `/groups/${encodeURIComponent(groupId)}`;
+    let group, balances = [], settlements = [], expenses = [];
+    const openItems = new Set(); // feed items the user has expanded
+
+    /** A current member, or someone who left (shown as "Name (left)"). */
+    function member(id) {
+      const current = group.members.find((m) => m.id === id);
+      if (current) return current;
+      const former = group.formerMembers.find((m) => m.id === id);
+      return former ? { ...former, name: `${former.name} (left)` } : { id, name: "Unknown" };
+    }
+    const isCurrent = (id) => group.members.some((m) => m.id === id);
+    const isOwner = () => group.ownerId === me.id;
+    const isMe = (id) => id === me.id;
+    /** Name for a sentence: "You" / "you" for the logged-in user. */
+    const Who = (id) => (isMe(id) ? "You" : member(id).name);
+    const who = (id) => (isMe(id) ? "you" : member(id).name);
+    const money = (amount) => formatMoney(amount, group.baseCurrency);
+    const plural = (n, word) => `${n} ${n === 1 ? word : word === "person" ? "people" : `${word}s`}`;
+    const prettyDate = (value) => toLocalDay(value).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+    // ---------- Header ----------
+    function renderHero() {
+      document.getElementById("title").textContent = group.name;
+      document.title = `${group.name} – Evenly`;
+      document.getElementById("hero-badge").replaceWith(Object.assign(groupBadge(group), { id: "hero-badge", className: "hero-badge" }));
+      document.getElementById("hero-meta").replaceChildren(
+        el("div", { class: "avatar-stack" }, group.members.slice(0, 6).map((m) => avatar(m, "sm"))),
+        el("span", {}, plural(group.members.length, "member")),
+        el("span", { class: "pill" }, group.baseCurrency));
+
+      const mine = toCents(balances.find((b) => b.userId === me.id)?.amount ?? "0");
+      const state = mine > 0 ? "owed" : mine < 0 ? "owes" : "even";
+      const lines = settlements
+        .filter((s) => isMe(s.from) || isMe(s.to))
+        .map((s) => (isMe(s.to) ? `${s.fromName} owes you ${money(s.amount)}` : `You owe ${s.toName} ${money(s.amount)}`));
+
+      const status = document.getElementById("status");
+      status.className = `status ${state}`;
+      status.replaceChildren(...(state === "even"
+        ? [el("div", { class: "status-label" }, "✓ You're all settled up in this group")]
+        : [
+            el("div", {},
+              el("div", { class: "status-label" }, state === "owed" ? "You are owed" : "You owe"),
+              el("div", { class: "status-amount" }, money(fromCents(Math.abs(mine))))),
+            el("div", { class: "status-details" }, lines.join(" · ")),
+          ]));
+    }
+
+    // ---------- Activity feed ----------
+    function expenseSide(e) {
+      const myShare = toCents(e.shares.find((s) => isMe(s.userId))?.amount ?? "0");
+      if (isMe(e.paidBy)) {
+        const lent = toCents(e.baseAmount) - myShare;
+        return lent > 0 ? ["you lent", money(fromCents(lent)), "positive"] : ["just you", "", ""];
+      }
+      if (myShare > 0) return ["you borrowed", money(fromCents(myShare)), "negative"];
+      return ["not involved", "", ""];
+    }
+
+    function detailActions(...buttons) {
+      return buttons.length ? el("div", { class: "detail-actions" }, buttons) : null;
+    }
+
+    function expenseItem(e) {
+      const [label, amount, cls] = expenseSide(e);
+      const converted = e.currency !== group.baseCurrency;
+      const locked = ![e.paidBy, ...e.participantIds].every(isCurrent);
+      const canChange = !locked && (isMe(e.createdBy) || isMe(e.paidBy));
+      const details = el("div", { class: "detail-box" },
+        el("div", { class: "detail-head" },
+          `${Who(e.paidBy)} paid ${formatMoney(e.amount, e.currency)}`,
+          converted ? ` = ${money(e.baseAmount)} (converted to ${group.baseCurrency})` : "",
+          ` on ${prettyDate(e.date)} · split equally between ${plural(e.shares.length, "person")}`),
+        e.shares.map((s) =>
+          el("div", { class: "detail-line" },
+            avatar(member(s.userId), "xs"),
+            el("span", { class: "grow" }, `${Who(s.userId)} ${isMe(s.userId) ? "owe" : "owes"}`),
+            el("span", { class: "amount" }, money(s.amount)))),
+        el("div", { class: "detail-head", style: "margin: 8px 0 0" },
+          `Added by ${who(e.createdBy)} on ${new Date(e.createdAt).toLocaleString()}`,
+          e.updatedAt ? ` · last edited ${new Date(e.updatedAt).toLocaleString()}` : ""),
+        canChange
+          ? detailActions(
+              el("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: () => openExpenseModal(e) }, "✎ Edit"),
+              el("button", { class: "btn btn-danger-ghost btn-sm", type: "button", onclick: () => deleteExpense(e) }, "Delete"))
+          : el("div", { class: "detail-head", style: "margin: 8px 0 0" }, locked
+              ? "🔒 This involves someone who left the group, so it can't be changed."
+              : "Only the person who added or paid for this expense can change it."));
+
+      return feedItem(`e:${e.id}`, e.date,
+        el("div", { class: "item-icon" }, expenseIcon(e.description)),
+        el("span", {}, e.description, e.updatedAt ? el("span", { class: "tag" }, "edited") : null),
+        `${Who(e.paidBy)} paid ${formatMoney(e.amount, e.currency)}${converted ? ` · ${money(e.baseAmount)}` : ""}`,
+        label, amount, cls, details);
+    }
+
+    /** Payments are a compact one-line entry (like Splitwise), not a full expense card. */
+    function paymentItem(p) {
+      const id = `p:${p.id}`;
+      const locked = !isCurrent(p.from) || !isCurrent(p.to);
+      const canDelete = !locked && (isMe(p.from) || isMe(p.to) || isMe(p.createdBy));
+      const day = new Date(p.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
+      const item = el("li", { class: `item item-payment${openItems.has(id) ? " open" : ""}` });
+      const row = el("button", { class: "payment-row", type: "button" },
+        el("span", { class: "payment-date" }, day),
+        el("span", { class: "payment-icon" }, "⇄"),
+        el("span", { class: "payment-text" },
+          el("strong", {}, Who(p.from)), ` paid `, el("strong", {}, who(p.to)), " ",
+          el("strong", { class: isMe(p.to) ? "positive" : "" }, money(p.amount))),
+        el("span", { class: "chevron" }, "›"));
+      row.setAttribute("aria-expanded", openItems.has(id));
+      row.addEventListener("click", () => {
+        const open = item.classList.toggle("open");
+        open ? openItems.add(id) : openItems.delete(id);
+        row.setAttribute("aria-expanded", open);
+      });
+
+      const details = el("div", { class: "payment-details" },
+        el("span", {}, `Settle-up payment · recorded by ${who(p.createdBy)} on ${new Date(p.createdAt).toLocaleString()}`),
+        canDelete
+          ? el("button", { class: "btn btn-danger-ghost btn-sm", type: "button", onclick: () => deletePayment(p) }, "Delete")
+          : locked ? el("span", {}, "🔒 Involves someone who left the group") : null);
+
+      item.append(row, details);
+      return item;
+    }
+
+    function feedItem(id, date, icon, title, sub, label, amount, cls, details, kind = "expense") {
+      const item = el("li", { class: `item item-${kind}${openItems.has(id) ? " open" : ""}` });
+      const row = el("button", { class: "item-row", type: "button" },
+        formatDateChip(date),
+        icon,
+        el("div", { style: "min-width: 0" }, el("div", { class: "item-title" }, title), el("div", { class: "item-sub" }, sub)),
+        el("div", { class: "item-side" },
+          el("div", { class: `label ${cls}` }, label),
+          amount ? el("div", { class: `amount ${cls}` }, amount) : null),
+        el("span", { class: "chevron" }, "›"));
+      row.setAttribute("aria-expanded", openItems.has(id));
+      row.addEventListener("click", () => {
+        const open = item.classList.toggle("open");
+        open ? openItems.add(id) : openItems.delete(id);
+        row.setAttribute("aria-expanded", open);
+      });
+      item.append(row, el("div", { class: "item-details" }, details));
+      return item;
+    }
+
+    function renderFeed(payments) {
+      // Sort by the day it happened (expense date / payment day), newest first;
+      // same day: most recently added first.
+      const items = [
+        ...expenses.map((e) => ({ day: e.date, at: e.createdAt, node: () => expenseItem(e) })),
+        ...payments.map((p) => ({ day: new Date(p.createdAt).toLocaleDateString("en-CA"), at: p.createdAt, node: () => paymentItem(p) })),
+      ].sort((a, b) => b.day.localeCompare(a.day) || b.at.localeCompare(a.at));
+
+      document.getElementById("activity-count").textContent =
+        `${plural(expenses.length, "expense")} · ${plural(payments.length, "payment")}`;
+
+      const feed = document.getElementById("feed");
+      if (!items.length) {
+        feed.replaceChildren(el("div", { class: "empty" },
+          el("span", { class: "empty-icon" }, "🧾"),
+          el("p", {}, "No expenses yet. Add the first one to start splitting."),
+          el("button", { class: "btn btn-primary", onclick: () => openExpenseModal() }, "＋ Add expense")));
+        return;
+      }
+
+      // Group the feed by month, like a statement.
+      const nodes = [];
+      let currentMonth = "";
+      let list;
+      for (const item of items) {
+        const month = toLocalDay(item.day).toLocaleString(undefined, { month: "long", year: "numeric" });
+        if (month !== currentMonth) {
+          currentMonth = month;
+          list = el("ul", { class: "feed" });
+          nodes.push(el("div", { class: "month" }, month), list);
+        }
+        list.append(item.node());
+      }
+      feed.replaceChildren(...nodes);
+    }
+
+    // ---------- Side panel ----------
+    function renderBalances() {
+      document.getElementById("balances").replaceChildren(...balances.map((b) => {
+        const cents = toCents(b.amount);
+        const m = member(b.userId);
+        const verb = isMe(b.userId) ? ["get back", "owe"] : ["gets back", "owes"];
+        const [text, cls] = cents > 0 ? [`${verb[0]} ${money(fromCents(cents))}`, "positive"]
+          : cents < 0 ? [`${verb[1]} ${money(fromCents(-cents))}`, "negative"]
+          : ["settled up", ""];
+        return el("li", { class: "row" },
+          avatar(m),
+          el("div", { class: "row-main" },
+            el("div", { class: "row-title" }, isMe(b.userId) ? `${m.name} (you)` : m.name,
+              group.ownerId === b.userId ? el("span", { class: "tag" }, "owner") : null),
+            el("div", { class: `row-sub ${cls}` }, text)));
+      }));
+    }
+
+    function renderSuggestions() {
+      const box = document.getElementById("suggestions");
+      if (!settlements.length) {
+        box.replaceChildren(el("div", { class: "empty", style: "padding: 24px" }, el("span", { class: "empty-icon" }, "🎉"), "Nobody owes anything."));
+        return;
+      }
+      box.replaceChildren(...settlements.map((s) => {
+        const mine = isMe(s.from) || isMe(s.to);
+        return el("div", { class: `suggestion${mine ? " me" : ""}` },
+          avatar(member(s.from), "sm"),
+          el("div", { class: "text" },
+            el("div", {}, `${Who(s.from)} ${isMe(s.from) ? "pay" : "pays"} ${who(s.to)}`),
+            el("div", { class: "amount" }, money(s.amount))),
+          // Only the payer or receiver can record a payment.
+          mine ? el("button", { class: "btn btn-secondary btn-sm", type: "button", onclick: () => openSettleModal(s) }, "Record") : null);
+      }));
+    }
+
+    async function refresh() {
+      group = await api(base);
+      assignColors(group.members.map((m) => m.id));
+      renderTopbar();
+      const [expenseList, payments, summary] = await Promise.all([
+        api(`${base}/expenses`), api(`${base}/payments`), api(`${base}/balances`),
+      ]);
+      expenses = expenseList;
+      ({ balances, settlements } = summary);
+      renderHero();
+      renderFeed(payments);
+      renderBalances();
+      renderSuggestions();
+    }
+
+    // ---------- Delete ----------
+    async function deleteExpense(e) {
+      const ok = await confirmDialog({
+        title: "Delete expense?",
+        message: `“${e.description}” (${formatMoney(e.amount, e.currency)}) will be removed and everyone's balances will be recalculated.`,
+      });
+      if (!ok) return;
+      try {
+        await api(`${base}/expenses/${encodeURIComponent(e.id)}`, { method: "DELETE" });
+        toast(`Deleted “${e.description}”`);
+        await refresh();
+      } catch (err) {
+        toast(err.message);
+      }
+    }
+
+    async function deletePayment(p) {
+      const ok = await confirmDialog({
+        title: "Delete payment?",
+        message: `${Who(p.from)} paid ${who(p.to)} ${money(p.amount)}. Deleting it puts that amount back into the balances.`,
+      });
+      if (!ok) return;
+      try {
+        await api(`${base}/payments/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+        toast("Payment deleted");
+        await refresh();
+      } catch (err) {
+        toast(err.message);
+      }
+    }
+
+    // ---------- Add / edit expense ----------
+    const expenseForm = document.getElementById("expense-form");
+    let editingId = null;
+    const participantBoxes = () => [...document.querySelectorAll('#participants input[type="checkbox"]')];
+
+    function updatePreview() {
+      const preview = document.getElementById("split-preview");
+      const amount = document.getElementById("amount").value.trim();
+      const currency = document.getElementById("currency").value;
+      const chosen = participantBoxes().filter((b) => b.checked);
+      document.getElementById("toggle-all").textContent = chosen.length === group.members.length ? "Clear all" : "Select all";
+
+      if (!/^\d+(\.\d{1,2})?$/.test(amount) || toCents(amount) === 0) {
+        preview.textContent = "Enter an amount to see each person's share.";
+        return;
+      }
+      if (!chosen.length) {
+        preview.textContent = "Choose at least one person to split with.";
+        return;
+      }
+      const total = toCents(amount);
+      const each = Math.floor(total / chosen.length);
+      const leftover = total - each * chosen.length;
+      preview.replaceChildren(
+        el("strong", {}, formatMoney(fromCents(each), currency)), ` per person (${plural(chosen.length, "person")})`,
+        leftover ? `, the first ${leftover === 1 ? "person pays" : `${leftover} people pay`} 1 cent more` : "",
+        currency !== group.baseCurrency ? `. Converted to ${group.baseCurrency} when saved.` : ".");
+    }
+
+    /** Opens the expense form: empty for a new expense, filled in when editing one. */
+    function openExpenseModal(existing) {
+      editingId = existing?.id ?? null;
+      expenseForm.reset();
+      document.getElementById("expense-modal-title").textContent = existing ? "Edit expense" : "Add an expense";
+      document.getElementById("expense-submit").textContent = existing ? "Save changes" : "Save expense";
+      document.getElementById("description").value = existing?.description ?? "";
+      document.getElementById("amount").value = existing?.amount ?? "";
+      document.getElementById("currency").value = existing?.currency ?? group.baseCurrency;
+      document.getElementById("date").value = existing?.date ?? todayISO();
+
+      const payer = existing?.paidBy ?? me.id;
+      document.getElementById("paid-by").replaceChildren(
+        ...group.members.map((m) => el("option", { value: m.id, selected: m.id === payer }, isMe(m.id) ? "You" : m.name)));
+      const chosen = new Set(existing?.participantIds ?? group.members.map((m) => m.id));
+      document.getElementById("participants").replaceChildren(...group.members.map((m) =>
+        el("label", { class: "chip" },
+          el("input", { type: "checkbox", name: "participantIds", value: m.id, checked: chosen.has(m.id), onchange: updatePreview }),
+          el("span", {}, avatar(m, "xs"), isMe(m.id) ? "You" : m.name))));
+      updatePreview();
+      openModal("expense-modal");
+    }
+
+    document.getElementById("add-expense-btn").addEventListener("click", () => openExpenseModal());
+    document.getElementById("amount").addEventListener("input", updatePreview);
+    document.getElementById("currency").addEventListener("change", updatePreview);
+    document.getElementById("toggle-all").addEventListener("click", () => {
+      const boxes = participantBoxes();
+      const allOn = boxes.every((b) => b.checked);
+      boxes.forEach((b) => (b.checked = !allOn));
+      updatePreview();
+    });
+
+    handleForm(expenseForm, document.getElementById("expense-error"), async (form) => {
+      const participantIds = form.getAll("participantIds");
+      if (!participantIds.length) throw new Error("Choose at least one person to split with.");
+      const body = {
+        description: form.get("description"),
+        amount: form.get("amount"),
+        currency: form.get("currency"),
+        paidBy: form.get("paidBy"),
+        date: form.get("date"),
+        participantIds,
+      };
+      if (editingId) {
+        await api(`${base}/expenses/${encodeURIComponent(editingId)}`, { method: "PUT", body });
+        toast(`Saved changes to “${body.description}”`);
+      } else {
+        await api(`${base}/expenses`, { method: "POST", body });
+        toast(`Expense “${body.description}” added`);
+      }
+      closeModal("expense-modal");
+      await refresh();
+    });
+
+    // ---------- Settle up (you are always the payer or the receiver) ----------
+    const payOther = document.getElementById("pay-other");
+    const payAmount = document.getElementById("pay-amount");
+    let direction = "paid"; // "paid": you paid them, "received": they paid you
+
+    const transfer = () => (direction === "paid"
+      ? { from: me.id, to: payOther.value }
+      : { from: payOther.value, to: me.id });
+
+    function setDirection(dir) {
+      direction = dir;
+      document.querySelectorAll(".segmented button").forEach((b) => {
+        const active = b.dataset.dir === dir;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-checked", active);
+      });
+      document.getElementById("pay-other-label").textContent = dir === "paid" ? "Who did you pay?" : "Who paid you?";
+      updateSettleView();
+    }
+
+    function suggestedFor({ from, to }) {
+      return settlements.find((s) => s.from === from && s.to === to);
+    }
+
+    function updateSettleView() {
+      const { from, to } = transfer();
+      document.getElementById("transfer-visual").replaceChildren(
+        avatar(member(from), "lg"), el("span", { class: "arrow" }, "→"), avatar(member(to), "lg"));
+
+      const hint = document.getElementById("pay-hint");
+      const suggestion = suggestedFor({ from, to });
+      const entered = /^\d+(\.\d{1,2})?$/.test(payAmount.value.trim()) ? toCents(payAmount.value.trim()) : 0;
+      hint.classList.remove("warn");
+      if (suggestion && entered > toCents(suggestion.amount)) {
+        hint.classList.add("warn");
+        hint.textContent = `That's more than the ${money(suggestion.amount)} suggested. The extra will show up as money owed the other way.`;
+      } else if (suggestion) {
+        hint.textContent = `${Who(from)} ${isMe(from) ? "owe" : "owes"} ${who(to)} ${money(suggestion.amount)}. Enter less for a partial payment.`;
+      } else {
+        hint.textContent = `No payment is suggested from ${who(from)} to ${who(to)}.`;
+      }
+    }
+
+    function fillSettle(s) {
+      setDirection(isMe(s.from) ? "paid" : "received");
+      payOther.value = isMe(s.from) ? s.to : s.from;
+      payAmount.value = s.amount;
+      updateSettleView();
+    }
+
+    function openSettleModal(preset) {
+      const others = group.members.filter((m) => !isMe(m.id));
+      if (!others.length) {
+        toast("Add a member to the group before settling up.");
+        return;
+      }
+      document.getElementById("settle-form").reset();
+      payOther.replaceChildren(...others.map((m) => el("option", { value: m.id }, m.name)));
+      document.getElementById("pay-currency").textContent = group.baseCurrency;
+
+      const mine = settlements.filter((s) => isMe(s.from) || isMe(s.to));
+      document.getElementById("quick-wrap").classList.toggle("hidden", !mine.length);
+      document.getElementById("quick").replaceChildren(...mine.map((s) =>
+        el("button", { type: "button", onclick: () => fillSettle(s) },
+          avatar(member(s.from), "xs"), el("span", { class: "muted" }, "→"), avatar(member(s.to), "xs"),
+          el("span", { class: "grow" }, isMe(s.from) ? `You pay ${s.toName}` : `${s.fromName} pays you`),
+          el("span", { class: "amount" }, money(s.amount)))));
+
+      if (preset ?? mine[0]) fillSettle(preset ?? mine[0]);
+      else setDirection("paid");
+      openModal("settle-modal");
+      payAmount.focus();
+    }
+
+    document.getElementById("settle-btn").addEventListener("click", () => openSettleModal());
+    document.querySelectorAll(".segmented button").forEach((b) => b.addEventListener("click", () => setDirection(b.dataset.dir)));
+    payOther.addEventListener("change", updateSettleView);
+    payAmount.addEventListener("input", updateSettleView);
+
+    handleForm(document.getElementById("settle-form"), document.getElementById("settle-error"), async (form) => {
+      const payment = await api(`${base}/payments`, { method: "POST", body: { ...transfer(), amount: form.get("amount") } });
+      closeModal("settle-modal");
+      toast(`Recorded: ${Who(payment.from)} paid ${who(payment.to)} ${money(payment.amount)}`);
+      await refresh();
+    });
+
+    // ---------- Add member ----------
+    document.getElementById("add-member-btn").addEventListener("click", () => {
+      document.getElementById("member-form").reset();
+      openModal("member-modal");
+    });
+
+    handleForm(document.getElementById("member-form"), document.getElementById("member-error"), async (form) => {
+      const updated = await api(`${base}/members`, { method: "POST", body: { email: form.get("email") } });
+      closeModal("member-modal");
+      toast(`${updated.members.at(-1).name} joined the group`);
+      await refresh();
+    });
+
+    // ---------- Group settings ----------
+    const settingsError = document.getElementById("settings-error");
+
+    /** Runs a settings action, showing any error inside the settings pop-up. */
+    async function settingsAction(fn) {
+      settingsError.textContent = "";
+      try {
+        await fn();
+      } catch (err) {
+        settingsError.textContent = err.message;
+      }
+    }
+
+    function renderSettings() {
+      const owner = isOwner();
+      const input = document.getElementById("rename-input");
+      input.value = group.name;
+      input.disabled = !owner;
+      document.querySelector("#rename-form button").disabled = !owner;
+      document.getElementById("delete-group-btn").disabled = !owner;
+      document.getElementById("owner-hint").textContent = owner
+        ? "You're the owner: you can rename or delete the group and remove members."
+        : `Only the owner (${member(group.ownerId).name}) can rename or delete the group and remove members.`;
+
+      document.getElementById("settings-members").replaceChildren(...group.members.map((m) => {
+        const cents = toCents(balances.find((b) => b.userId === m.id)?.amount ?? "0");
+        const canRemove = owner && !isMe(m.id);
+        return el("div", { class: "member-line" },
+          avatar(m, "sm"),
+          el("div", { class: "grow" }, isMe(m.id) ? `${m.name} (you)` : m.name,
+            group.ownerId === m.id ? el("span", { class: "tag" }, "owner") : null,
+            cents !== 0 ? el("div", { class: "why" }, cents < 0 ? `owes ${money(fromCents(-cents))}` : `is owed ${money(fromCents(cents))}`) : null),
+          canRemove
+            ? el("button", {
+                class: "btn btn-danger-ghost btn-sm", type: "button", disabled: cents !== 0,
+                title: cents !== 0 ? "They need to be settled up first" : "",
+                onclick: () => removeMember(m),
+              }, "Remove")
+            : null);
+      }));
+    }
+
+    async function removeMember(m) {
+      const ok = await confirmDialog({
+        title: `Remove ${m.name}?`,
+        message: `${m.name} will lose access to this group. Their past expenses stay in the history.`,
+        confirmLabel: "Remove",
+      });
+      if (!ok) return;
+      await settingsAction(async () => {
+        await api(`${base}/members/${encodeURIComponent(m.id)}`, { method: "DELETE" });
+        toast(`${m.name} was removed from the group`);
+        await refresh();
+        renderSettings();
+      });
+    }
+
+    document.getElementById("settings-btn").addEventListener("click", () => {
+      renderSettings();
+      openModal("settings-modal");
+    });
+
+    handleForm(document.getElementById("rename-form"), settingsError, async (form) => {
+      await api(base, { method: "PUT", body: { name: form.get("name") } });
+      toast("Group renamed");
+      await refresh();
+      renderSettings();
+    });
+
+    document.getElementById("leave-btn").addEventListener("click", async () => {
+      const ok = await confirmDialog({
+        title: "Leave this group?",
+        message: "You'll lose access to it. You can only leave once you're settled up.",
+        confirmLabel: "Leave group",
+      });
+      if (!ok) return;
+      await settingsAction(async () => {
+        await api(`${base}/members/${encodeURIComponent(me.id)}`, { method: "DELETE" });
+        setFlash(`You left “${group.name}”`);
+        location.href = "/groups.html";
+      });
+    });
+
+    document.getElementById("delete-group-btn").addEventListener("click", async () => {
+      const ok = await confirmDialog({
+        title: "Delete this group?",
+        message: `“${group.name}” and all of its expenses and payments will be deleted for everyone. This can't be undone.`,
+        confirmLabel: "Delete group",
+      });
+      if (!ok) return;
+      await settingsAction(async () => {
+        await api(base, { method: "DELETE" });
+        setFlash(`Deleted “${group.name}”`);
+        location.href = "/groups.html";
+      });
+    });
+
+    /** Replaces the page with a clear message when the group can't be shown. */
+    function showPageError(err) {
+      document.getElementById("page-content").classList.add("hidden");
+      document.getElementById("page-error").replaceChildren(
+        el("div", { class: "card error-state", style: "margin-top: 16px" },
+          el("span", { class: "empty-icon" }, "⚠️"),
+          el("h2", {}, "Can't open this group"),
+          el("p", {}, err.message),
+          el("a", { class: "btn btn-brand", href: "/groups.html" }, "Back to my groups")));
+    }
+
+    fillCurrencySelect(document.getElementById("currency")).catch(() => {});
+    refresh().catch(showPageError);
+  </script>
+</body>
+</html>

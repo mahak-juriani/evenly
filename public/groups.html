@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evenly – My groups</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%231cc29f%22/%3E%3Ctext x=%2216%22 y=%2223%22 font-size=%2219%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22sans-serif%22%3E%3D%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <nav class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/groups.html"><span class="brand-mark">=</span> Evenly</a>
+      <div class="user-chip" id="user-chip"></div>
+    </div>
+  </nav>
+
+  <main class="page">
+    <div class="page-header">
+      <div>
+        <h1>Dashboard</h1>
+        <p class="muted">Your groups and where you stand in each.</p>
+      </div>
+      <button class="btn btn-primary" id="new-group-btn"><span class="icon">＋</span> New group</button>
+    </div>
+
+    <section class="card totals hidden" id="totals"></section>
+    <div class="group-grid" id="groups"></div>
+  </main>
+
+  <dialog class="modal" id="group-modal">
+    <form id="group-form">
+      <div class="modal-header">
+        <h2>Create a group</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="group-name">Group name</label>
+          <input id="group-name" name="name" placeholder="e.g. Europe Trip" required>
+        </div>
+        <div class="field">
+          <label for="currency">Base currency</label>
+          <select id="currency" name="baseCurrency"></select>
+          <span class="hint">All balances and settlements are shown in this currency.</span>
+        </div>
+        <p class="error" id="group-error"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close>Cancel</button>
+        <button class="btn btn-brand" type="submit">Create group</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module">
+    import { api, el, requireLogin, renderTopbar, handleForm, fillCurrencySelect,
+             openModal, wireModals, avatar, groupBadge, formatMoney, toCents, fromCents, toast, takeFlash } from "/app.js";
+
+    requireLogin();
+    renderTopbar();
+    wireModals();
+
+    function statusFor(cents, currency) {
+      if (cents > 0) return el("div", { class: "group-card-status owed" }, `You are owed ${formatMoney(fromCents(cents), currency)}`);
+      if (cents < 0) return el("div", { class: "group-card-status owes" }, `You owe ${formatMoney(fromCents(-cents), currency)}`);
+      return el("div", { class: "group-card-status even" }, "✓ Settled up");
+    }
+
+    /** Totals per currency, e.g. "₹1,320.00 + $12.00" (groups can use different base currencies). */
+    function totalText(byCurrency) {
+      const parts = Object.entries(byCurrency).filter(([, c]) => c !== 0).map(([cur, c]) => formatMoney(fromCents(Math.abs(c)), cur));
+      return parts.length ? parts.join(" + ") : "—";
+    }
+
+    function renderTotals(groups, mine) {
+      const owe = {}, owed = {};
+      groups.forEach((g, i) => {
+        if (mine[i] < 0) owe[g.baseCurrency] = (owe[g.baseCurrency] ?? 0) + mine[i];
+        if (mine[i] > 0) owed[g.baseCurrency] = (owed[g.baseCurrency] ?? 0) + mine[i];
+      });
+      const box = document.getElementById("totals");
+      box.classList.remove("hidden");
+      box.replaceChildren(
+        el("div", {}, el("div", { class: "label" }, "Groups"), el("div", { class: "value" }, String(groups.length))),
+        el("div", {}, el("div", { class: "label" }, "You owe"),
+          el("div", { class: `value ${Object.keys(owe).length ? "negative" : "muted"}` }, totalText(owe))),
+        el("div", {}, el("div", { class: "label" }, "You are owed"),
+          el("div", { class: `value ${Object.keys(owed).length ? "positive" : "muted"}` }, totalText(owed))));
+    }
+
+    async function loadGroups() {
+      const groups = await api("/groups");
+      const grid = document.getElementById("groups");
+      if (!groups.length) {
+        grid.replaceChildren(
+          el("div", { class: "card empty", style: "grid-column: 1 / -1" },
+            el("span", { class: "empty-icon" }, "🧳"),
+            el("p", {}, "No groups yet. Create one for your next trip, flat or event."),
+            el("button", { class: "btn btn-primary", onclick: () => openModal("group-modal") }, "＋ Create your first group")));
+        return;
+      }
+      // Each group comes with your balance in it (in that group's base currency).
+      const mine = groups.map((g) => toCents(g.myBalance));
+      renderTotals(groups, mine);
+      grid.replaceChildren(...groups.map((g, i) =>
+        el("a", { class: "card group-card", href: `/group.html?id=${encodeURIComponent(g.id)}` },
+          el("div", { class: "group-card-top" },
+            groupBadge(g),
+            el("div", { style: "min-width: 0" },
+              el("div", { class: "row-title" }, g.name),
+              el("div", { class: "row-sub" }, `${g.members.length} member${g.members.length === 1 ? "" : "s"}`))),
+          statusFor(mine[i], g.baseCurrency),
+          el("div", { class: "group-card-bottom" },
+            el("div", { class: "avatar-stack" }, g.members.slice(0, 5).map((m) => avatar(m, "sm"))),
+            el("span", { class: "pill" }, g.baseCurrency)))));
+    }
+
+    document.getElementById("new-group-btn").addEventListener("click", () => openModal("group-modal"));
+
+    handleForm(document.getElementById("group-form"), document.getElementById("group-error"), async (form) => {
+      const group = await api("/groups", { method: "POST", body: Object.fromEntries(form) });
+      location.href = `/group.html?id=${encodeURIComponent(group.id)}`;
+    });
+
+    const flash = takeFlash();
+    if (flash) toast(flash);
+
+    fillCurrencySelect(document.getElementById("currency"), "INR").catch(() => {});
+    loadGroups().catch((err) => {
+      document.getElementById("groups").replaceChildren(
+        el("div", { class: "card error-state", style: "grid-column: 1 / -1" },
+          el("span", { class: "empty-icon" }, "⚠️"),
+          el("h2", {}, "Couldn't load your groups"),
+          el("p", {}, err.message),
+          el("button", { class: "btn btn-secondary", onclick: () => location.reload() }, "Try again")));
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evenly – Log in</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%231cc29f%22/%3E%3Ctext x=%2216%22 y=%2223%22 font-size=%2219%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22sans-serif%22%3E%3D%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-side">
+      <div class="auth-logo"><span class="brand-mark">=</span> Evenly</div>
+      <h1>Split trips,<br>settle evenly.</h1>
+      <p>Record who paid for what in any currency, let Evenly convert everything to one currency, and see exactly who owes whom.</p>
+      <ul class="auth-points">
+        <li><span>👥</span> Groups for trips, flats and events</li>
+        <li><span>💱</span> Expenses in USD, EUR, INR and more</li>
+        <li><span>⇄</span> The fewest payments to settle up</li>
+      </ul>
+    </div>
+    <div class="auth-main">
+    <div class="card auth-card">
+      <h2 id="auth-title">Welcome back to Evenly</h2>
+      <p class="sub" id="auth-sub">Log in to see your groups.</p>
+
+      <p class="notice hidden" id="flash"></p>
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="login" type="button">Log in</button>
+        <button class="tab" data-tab="register" type="button">Create account</button>
+      </div>
+
+      <form id="login-form">
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input id="login-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="btn btn-brand btn-block" type="submit">Log in</button>
+        <p class="error" id="login-error"></p>
+      </form>
+
+      <form id="register-form" class="hidden">
+        <div class="field">
+          <label for="reg-name">Name</label>
+          <input id="reg-name" name="name" autocomplete="name" placeholder="Alice" required>
+        </div>
+        <div class="field">
+          <label for="reg-email">Email</label>
+          <input id="reg-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+        </div>
+        <div class="field">
+          <label for="reg-password">Password</label>
+          <input id="reg-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+          <span class="hint">At least 8 characters.</span>
+        </div>
+        <button class="btn btn-brand btn-block" type="submit">Create account</button>
+        <p class="error" id="register-error"></p>
+      </form>
+    </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { api, saveLogin, getToken, handleForm, takeFlash } from "/app.js";
+
+    if (getToken()) location.href = "/groups.html";
+    const flash = takeFlash();
+    if (flash) {
+      const box = document.getElementById("flash");
+      box.textContent = flash;
+      box.classList.remove("hidden");
+    }
+
+    const forms = { login: document.getElementById("login-form"), register: document.getElementById("register-form") };
+    document.querySelectorAll(".tab").forEach((tab) =>
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === tab));
+        for (const [name, form] of Object.entries(forms)) form.classList.toggle("hidden", name !== tab.dataset.tab);
+        const login = tab.dataset.tab === "login";
+        document.getElementById("auth-title").textContent = login ? "Welcome back to Evenly" : "Create your Evenly account";
+        document.getElementById("auth-sub").textContent = login ? "Log in to see your groups." : "It takes less than a minute.";
+        forms[tab.dataset.tab].querySelector("input").focus();
+      }));
+
+    async function logIn(email, password) {
+      saveLogin(await api("/auth/login", { method: "POST", body: { email, password } }));
+      location.href = "/groups.html";
+    }
+
+    handleForm(forms.login, document.getElementById("login-error"),
+      (form) => logIn(form.get("email"), form.get("password")));
+
+    handleForm(forms.register, document.getElementById("register-error"), async (form) => {
+      const body = Object.fromEntries(form);
+      await api("/auth/register", { method: "POST", body });
+      await logIn(body.email, body.password);
+    });
+  </script>
+</body>
+</html>

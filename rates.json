@@ -1,0 +1,6 @@
+{
+  "_comment": "Fixed exchange rates: value of 1 unit of each currency in INR. They never change.",
+  "INR": "1",
+  "USD": "83",
+  "EUR": "90"
+}
